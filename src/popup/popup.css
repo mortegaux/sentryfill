@@ -88,3 +88,37 @@ li {
 .capture-row button {
   margin-top: 4px;
 }
+
+.mgmt {
+  margin-bottom: 12px;
+}
+
+.mgmt form {
+  margin: 8px 0;
+}
+
+.file-label {
+  display: block;
+  margin: 8px 0;
+}
+
+button.danger {
+  background: #b3261e;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+button.danger.small {
+  padding: 2px 8px;
+  font-size: 11px;
+  margin-left: 8px;
+}
+
+#field-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

@@ -92,8 +92,29 @@
           </label>
           <button type="submit">Save field</button>
         </form>
-        <h3>Saved fields</h3>
         <ul id="field-list"></ul>
+
+        <h3>Vault management</h3>
+        <div class="mgmt">
+          <button id="export-vault" type="button" class="secondary">Export (encrypted backup)</button>
+          <label class="file-label">Import backup
+            <input type="file" id="import-vault" accept=".json,application/json" />
+          </label>
+          <form id="form-passphrase">
+            <label>
+              Current passphrase
+              <input type="password" id="pass-current" required autocomplete="current-password" />
+            </label>
+            <label>
+              New passphrase
+              <input type="password" id="pass-new" minlength="8" required autocomplete="new-password" />
+            </label>
+            <p id="pass-error" class="error" hidden></p>
+            <button type="submit" class="secondary">Change passphrase</button>
+          </form>
+          <p id="mgmt-status" class="hint"></p>
+          <button id="wipe-vault" type="button" class="danger">Wipe vault…</button>
+        </div>
         <button id="lock" type="button" class="secondary">Lock vault</button>
       </section>
     </main>

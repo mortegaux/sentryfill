@@ -31,6 +31,8 @@ const scanResults = $('scan-results');
 const fillFormBtn = $<HTMLButtonElement>('fill-form');
 const captureSection = $('capture-section');
 const captureList = $('capture-list');
+const passError = $('pass-error');
+const mgmtStatus = $('mgmt-status');
 
 /** Last successful scan + mapping, kept for the fill step. */
 let lastFields: ScannedField[] = [];
@@ -58,7 +60,19 @@ async function refreshFields(): Promise<void> {
   }
   for (const key of keys) {
     const li = document.createElement('li');
-    li.textContent = key;
+    const span = document.createElement('span');
+    span.textContent = key;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'danger small';
+    del.textContent = 'Delete';
+    del.addEventListener('click', () => {
+      void (async () => {
+        await send({ type: 'vault:deleteField', fieldKey: key });
+        await refreshFields();
+      })();
+    });
+    li.append(span, del);
     fieldList.append(li);
   }
 }
@@ -137,6 +151,72 @@ $('form-field').addEventListener('submit', (event) => {
 $('lock').addEventListener('click', () => {
   void (async () => {
     await send({ type: 'vault:lock' });
+    await render();
+  })();
+});
+
+$('export-vault').addEventListener('click', () => {
+  void (async () => {
+    mgmtStatus.textContent = 'Exporting...';
+    const response = await send({ type: 'vault:export' });
+    if (!response.ok) {
+      mgmtStatus.textContent = response.error ?? 'Export failed';
+      return;
+    }
+    const json = (response.data as { json: string }).json;
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `sentryfill-vault-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    mgmtStatus.textContent = 'Export saved. The file stays encrypted; keep it safe.';
+  })();
+});
+
+$('import-vault').addEventListener('change', () => {
+  const input = $input('import-vault');
+  const file = input.files?.[0];
+  if (!file) return;
+  void (async () => {
+    mgmtStatus.textContent = 'Importing...';
+    const text = await file.text();
+    const response = await send({ type: 'vault:import', json: text });
+    input.value = '';
+    if (!response.ok) {
+      mgmtStatus.textContent = response.error ?? 'Import failed';
+      return;
+    }
+    mgmtStatus.textContent = 'Vault restored. Unlock with the backup passphrase.';
+    await render();
+  })();
+});
+
+$('form-passphrase').addEventListener('submit', (event) => {
+  event.preventDefault();
+  hideError(passError);
+  const current = $input('pass-current').value;
+  const next = $input('pass-new').value;
+  void (async () => {
+    const response = await send({ type: 'vault:changePassphrase', current, next });
+    if (!response.ok) {
+      showError(passError, response.error ?? 'Failed to change passphrase');
+      return;
+    }
+    $input('pass-current').value = '';
+    $input('pass-new').value = '';
+    mgmtStatus.textContent = 'Passphrase changed. All vault data re-encrypted.';
+  })();
+});
+
+$('wipe-vault').addEventListener('click', () => {
+  const confirmed = window.confirm(
+    'Permanently destroy this vault and all saved data? This cannot be undone.',
+  );
+  if (!confirmed) return;
+  void (async () => {
+    await send({ type: 'vault:wipe' });
     await render();
   })();
 });
