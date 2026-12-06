@@ -1,21 +1,55 @@
-# MedForm Auto-Fill Project
-**Status**: Proposal/Scaffold
+# SentryFill
+
+**Status**: In development (Phase 1 complete)
 **Created**: 2026-12-04
 
-## Overview
-A browser extension designed to eliminate the redundancy of medical form filling. It uses AI to understand what a form is asking and fills it using a locally encrypted, zero-knowledge vault.
+A Chrome extension (Manifest V3) that eliminates the redundancy of medical
+form filling. AI reads what a form is asking and fills it from a locally
+encrypted, zero-knowledge vault.
 
-## Core Principles
-1. **Privacy First**: AI never sees the user's medical data, only the questions.
-2. **Local Sovereignty**: Data is encrypted on-device with a master password.
-3. **Semantic Matching**: Uses LLMs to map varied form labels to a consistent user profile.
+## Core principles
 
-## Technical Reference
-- **Full Spec**: See `docs/TECHNICAL_SPEC.md` in the project root.
-- **Vault Logic**: AES-256-GCM via Web Crypto API.
-- **Extension Framework**: Chrome Manifest v3.
+1. **Privacy first**: the AI only ever sees form *questions/labels*, never the
+   user's *answers*. Decryption and injection happen entirely on-device.
+2. **Local sovereignty**: all PII is encrypted on-device with AES-256-GCM,
+   keyed by a passphrase-derived key (PBKDF2, 600k iterations). No key
+   material is ever stored.
+3. **Semantic matching**: an LLM maps varied form labels to a consistent
+   vault profile schema.
 
-## Next Steps
-- Implement PBKDF2 key derivation and AES encryption wrapper.
-- Build the DOM scanner for input/label extraction.
-- Wire up a semantic mapping prompt for the LLM.
+## Current state
+
+Phase 1 (extension scaffold + local encrypted storage) is implemented:
+
+- `src/vault/crypto.ts` - PBKDF2 key derivation + AES-256-GCM encrypt/decrypt,
+  passphrase verifier, tamper detection.
+- `src/vault/storage.ts` - `chrome.storage.local` and IndexedDB adapters
+  (plus in-memory adapters for tests).
+- `src/vault/vault.ts` - `VaultManager`: create / unlock / lock / wipe and
+  encrypted field get/set.
+- `src/background/index.ts` - MV3 service worker owning the in-memory vault.
+- `src/popup/` - create / unlock / lock UI and field management.
+
+## Development
+
+```sh
+npm install
+npm run typecheck   # strict tsc, no emit
+npm test            # vitest (crypto + vault, 29 tests)
+npm run build       # typecheck + vite/CRXJS production build -> dist/
+```
+
+Load `dist/` via chrome://extensions (Load unpacked) to test the extension.
+
+## Technical reference
+
+- **Full spec**: `docs/TECHNICAL_SPEC.md`
+- **Vault logic**: AES-256-GCM via Web Crypto API
+- **Extension framework**: Chrome Manifest V3 via CRXJS + Vite
+
+## Roadmap
+
+- **Phase 1** ✅ Extension scaffold + local encrypted storage
+- **Phase 2** DOM extraction logic + AI semantic mapping
+- **Phase 3** Field injection and "missing field" capture loop
+- **Phase 4** Hardening, auditing, and management UI

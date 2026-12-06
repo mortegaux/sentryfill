@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SentryFill</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>SentryFill</h1>
+        <p id="status" class="status">Loading…</p>
+      </header>
+
+      <section id="view-create" hidden>
+        <h2>Create your vault</h2>
+        <p class="hint">
+          Your medical data is encrypted on this device with AES-256-GCM. The
+          passphrase is never stored and cannot be recovered.
+        </p>
+        <form id="form-create">
+          <label>
+            Passphrase
+            <input type="password" id="create-passphrase" minlength="8" required autocomplete="new-password" />
+          </label>
+          <label>
+            Confirm passphrase
+            <input type="password" id="create-confirm" minlength="8" required autocomplete="new-password" />
+          </label>
+          <p id="create-error" class="error" hidden></p>
+          <button type="submit">Create vault</button>
+        </form>
+      </section>
+
+      <section id="view-unlock" hidden>
+        <h2>Unlock vault</h2>
+        <form id="form-unlock">
+          <label>
+            Passphrase
+            <input type="password" id="unlock-passphrase" required autocomplete="current-password" />
+          </label>
+          <p id="unlock-error" class="error" hidden></p>
+          <button type="submit">Unlock</button>
+        </form>
+      </section>
+
+      <section id="view-unlocked" hidden>
+        <h2>Vault unlocked</h2>
+        <form id="form-field">
+          <label>
+            Field key
+            <input type="text" id="field-key" placeholder="profile.personal.firstName" required />
+          </label>
+          <label>
+            Value
+            <input type="text" id="field-value" required />
+          </label>
+          <button type="submit">Save field</button>
+        </form>
+        <h3>Saved fields</h3>
+        <ul id="field-list"></ul>
+        <button id="lock" type="button" class="secondary">Lock vault</button>
+      </section>
+    </main>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>
