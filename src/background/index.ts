@@ -6,15 +6,20 @@
 
 import { VaultManager } from '../vault/vault';
 import { ChromeKVStore, IdbVaultEntryStore } from '../vault/storage';
-import { sentryfillScanPage } from '../content/scan';
-import { mapFields } from '../ai/mapping';
+import { sentryfillPageAction, type FillRequest } from '../content/scan';
+import { mapFields, isValidVaultKey } from '../ai/mapping';
 import {
   AI_SETTINGS_FIELD,
   maskSettings,
   parseSettings,
   serializeSettings,
 } from '../ai/settings';
-import { DEFAULT_MODELS, isProviderId, type MappableField } from '../ai/types';
+import {
+  DEFAULT_MODELS,
+  isProviderId,
+  type FieldMapping,
+  type MappableField,
+} from '../ai/types';
 
 const vault = new VaultManager(new ChromeKVStore(), new IdbVaultEntryStore());
 
@@ -56,6 +61,23 @@ export interface AiMapMessage {
   type: 'ai:map';
   fields: MappableField[];
 }
+export interface InjectFillMessage {
+  type: 'inject:fill';
+  fields: MappableField[];
+  mappings: FieldMapping[];
+}
+export interface InjectCaptureMessage {
+  type: 'inject:capture';
+  vaultKey: string;
+  value: string;
+  /** When set, the captured value is also injected into this field. */
+  fieldId?: string;
+}
+export interface CaptureRequest {
+  fieldId: string;
+  vaultKey: string;
+  label: string;
+}
 
 export type VaultRequest =
   | VaultStateMessage
@@ -67,7 +89,9 @@ export type VaultRequest =
   | ScanPageMessage
   | AiSettingsGetMessage
   | AiSettingsSetMessage
-  | AiMapMessage;
+  | AiMapMessage
+  | InjectFillMessage
+  | InjectCaptureMessage;
 
 export interface VaultResponse {
   ok: boolean;
@@ -114,7 +138,8 @@ async function handle(request: VaultRequest): Promise<VaultResponse> {
       }
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: sentryfillScanPage,
+        func: sentryfillPageAction,
+        args: ['scan'],
       });
       const fields = results[0]?.result ?? [];
       return { ok: true, data: { fields } };
@@ -162,6 +187,60 @@ async function handle(request: VaultRequest): Promise<VaultResponse> {
         }
       }
       return { ok: true, data: { mappings } };
+    }
+    case 'inject:fill': {
+      if (!vault.isUnlocked) {
+        return { ok: false, error: 'Unlock the vault to fill the form' };
+      }
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id === undefined) {
+        return { ok: false, error: 'No active tab to fill' };
+      }
+      const fieldById = new Map(request.fields.map((f) => [f.id, f]));
+      const fillRequests: FillRequest[] = [];
+      const captureRequests: CaptureRequest[] = [];
+      for (const mapping of request.mappings) {
+        if (mapping.vaultKey === null) continue;
+        const value = await vault.getField(mapping.vaultKey);
+        if (value !== undefined) {
+          fillRequests.push({ id: mapping.fieldId, value });
+        } else {
+          const field = fieldById.get(mapping.fieldId);
+          captureRequests.push({
+            fieldId: mapping.fieldId,
+            vaultKey: mapping.vaultKey,
+            label: field?.label || field?.placeholder || field?.ariaLabel || mapping.fieldId,
+          });
+        }
+      }
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: sentryfillPageAction,
+        args: ['fill', fillRequests],
+      });
+      const result = results[0]?.result ?? { filled: [], notFound: [] };
+      return { ok: true, data: { ...(result as object), captureRequests } };
+    }
+    case 'inject:capture': {
+      if (!vault.isUnlocked) {
+        return { ok: false, error: 'Unlock the vault to save captured values' };
+      }
+      if (!isValidVaultKey(request.vaultKey)) {
+        return { ok: false, error: 'Invalid vault key' };
+      }
+      await vault.setField(request.vaultKey, request.value);
+      // Optionally push the captured value straight into its field.
+      if (request.fieldId !== undefined) {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab?.id !== undefined) {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: sentryfillPageAction,
+            args: ['fill', [{ id: request.fieldId, value: request.value }]],
+          });
+        }
+      }
+      return { ok: true };
     }
   }
 }

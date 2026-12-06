@@ -1,12 +1,16 @@
 /**
- * Page scanner, injected into the page via chrome.scripting.executeScript.
+ * Page action, injected into the page via chrome.scripting.executeScript.
  *
  * HARD CONSTRAINT: this file must stay fully self-contained (no imports, no
  * module-scope references). Chrome serializes the function source at
  * injection time, so anything external would break in the page context.
  *
- * Privacy: extracts question/label metadata only. Input VALUES are never
- * read, stored, or transmitted.
+ * A single function serves both modes so scan and fill can never diverge:
+ *   - mode 'scan': return field metadata (labels only; values never read).
+ *   - mode 'fill': apply {id, value} pairs to matching fields.
+ *
+ * Privacy: scan never reads input values. Fill only WRITES values we already
+ * hold locally; nothing is transmitted from this function.
  */
 
 export interface ScannedField {
@@ -20,7 +24,49 @@ export interface ScannedField {
   ariaLabel: string;
 }
 
-export function sentryfillScanPage(maxFields = 200): ScannedField[] {
+export interface FillRequest {
+  id: string;
+  value: string;
+}
+
+export interface FillResult {
+  filled: string[];
+  notFound: string[];
+}
+
+export type PageActionMode = 'scan' | 'fill';
+
+export function sentryfillPageAction(
+  mode: PageActionMode,
+  values?: FillRequest[],
+): ScannedField[] | FillResult {
+  const maxFields = 200;
+
+  const valueById = new Map<string, string>();
+  if (mode === 'fill' && Array.isArray(values)) {
+    for (const v of values) valueById.set(v.id, v.value);
+  }
+
+  // React/Vue-friendly value setter: use the native property setter so
+  // framework state stays in sync, then fire input + change events.
+  const setNativeValue = (
+    el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+    value: string,
+  ): void => {
+    const proto =
+      el.tagName === 'TEXTAREA'
+        ? HTMLTextAreaElement.prototype
+        : el.tagName === 'SELECT'
+          ? HTMLSelectElement.prototype
+          : HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, value);
+    else el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  const filled: string[] = [];
   const fields: ScannedField[] = [];
   const seen = new Set<string>();
   const candidates = document.querySelectorAll('input, select, textarea');
@@ -67,16 +113,27 @@ export function sentryfillScanPage(maxFields = 200): ScannedField[] {
     if (seen.has(identity)) return;
     seen.add(identity);
 
-    fields.push({
-      id: `f${fields.length}:${name || input.getAttribute('id') || label.slice(0, 32)}`,
-      tag,
-      type,
-      name,
-      label,
-      placeholder,
-      ariaLabel,
-    });
+    const id = `f${fields.length}:${name || input.getAttribute('id') || label.slice(0, 32)}`;
+    fields.push({ id, tag, type, name, label, placeholder, ariaLabel });
+
+    if (mode === 'fill' && valueById.has(id)) {
+      const value = valueById.get(id) as string;
+      // Selects can only be filled with an existing option; skip otherwise.
+      if (input instanceof HTMLSelectElement) {
+        const hasOption = Array.from(input.options).some((o) => o.value === value);
+        if (!hasOption) return;
+      }
+      setNativeValue(input, value);
+      filled.push(id);
+    }
   });
 
+  if (mode === 'fill') {
+    const notFound: string[] = [];
+    for (const id of valueById.keys()) {
+      if (!filled.includes(id)) notFound.push(id);
+    }
+    return { filled, notFound };
+  }
   return fields;
 }

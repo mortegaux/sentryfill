@@ -1,6 +1,6 @@
 # SentryFill
 
-**Status**: In development (Phase 1 complete)
+**Status**: In development (Phases 1-3 complete)
 **Created**: 2026-12-04
 
 A Chrome extension (Manifest V3) that eliminates the redundancy of medical
@@ -19,8 +19,8 @@ encrypted, zero-knowledge vault.
 
 ## Current state
 
-Phase 1 (extension scaffold + local encrypted storage) and Phase 2 (DOM
-extraction + AI semantic mapping) are implemented:
+Phases 1-3 (scaffold + encrypted storage, DOM extraction + AI mapping, field
+injection + capture) are implemented:
 
 **Phase 1**
 - `src/vault/crypto.ts` - PBKDF2 key derivation + AES-256-GCM encrypt/decrypt,
@@ -33,16 +33,25 @@ extraction + AI semantic mapping) are implemented:
 - `src/popup/` - create / unlock / lock UI and field management.
 
 **Phase 2**
-- `src/content/scan.ts` - self-contained page scanner (label / placeholder /
-  aria-label extraction, values never read), injected via
-  `chrome.scripting.executeScript` (activeTab-style, no permanent host
-  permissions).
+- `src/content/scan.ts` - self-contained page action (scan + fill from one
+  traversal) injected via `chrome.scripting.executeScript` (activeTab-style,
+  no permanent host permissions). Scan extracts label / placeholder /
+  aria-label only; input values are never read.
 - `src/ai/` - semantic mapping: prompt builder (labels only), OpenAI /
   Anthropic / Google adapters, strict response validation (unknown fieldIds
   dropped, malformed vault keys nulled).
 - User-supplied API keys are stored encrypted inside the vault
   (`settings.ai`), never in plaintext storage.
 - Popup: AI settings form + "Scan & map current page" flow.
+
+**Phase 3**
+- Field injection: mapped fields with a vault value are written into the page
+  (native setter + input/change events for framework compatibility; selects
+  only fill when the option exists).
+- Missing-field capture loop: mapped fields with no vault value surface as
+  prompts; entering a value saves it encrypted to the vault and fills the
+  field in one step.
+- Scan and fill share a single code path, so they can never diverge.
 
 ## Development
 
@@ -65,5 +74,5 @@ Load `dist/` via chrome://extensions (Load unpacked) to test the extension.
 
 - **Phase 1** ✅ Extension scaffold + local encrypted storage
 - **Phase 2** ✅ DOM extraction logic + AI semantic mapping (user-supplied API keys)
-- **Phase 3** Field injection and "missing field" capture loop
+- **Phase 3** ✅ Field injection and "missing field" capture loop
 - **Phase 4** Hardening, auditing, and management UI

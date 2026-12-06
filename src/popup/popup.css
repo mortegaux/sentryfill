@@ -76,3 +76,15 @@ li {
   margin-bottom: 2px;
   font-family: ui-monospace, monospace;
 }
+
+.capture-row {
+  margin-bottom: 10px;
+}
+
+.capture-row label {
+  margin-bottom: 2px;
+}
+
+.capture-row button {
+  margin-top: 4px;
+}

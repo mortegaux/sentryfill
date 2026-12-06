@@ -1,6 +1,6 @@
 /** Popup UI: create / unlock / lock the vault and manage saved fields. */
 
-import type { VaultRequest, VaultResponse } from '../background/index';
+import type { VaultRequest, VaultResponse, CaptureRequest } from '../background/index';
 import type { ScannedField } from '../content/scan';
 import type { FieldMapping } from '../ai/types';
 import type { ProviderId } from '../ai/types';
@@ -28,6 +28,13 @@ const aiError = $('ai-error');
 const aiKeyState = $('ai-key-state');
 const scanStatus = $('scan-status');
 const scanResults = $('scan-results');
+const fillFormBtn = $<HTMLButtonElement>('fill-form');
+const captureSection = $('capture-section');
+const captureList = $('capture-list');
+
+/** Last successful scan + mapping, kept for the fill step. */
+let lastFields: ScannedField[] = [];
+let lastMappings: FieldMapping[] = [];
 
 function showError(el: HTMLElement, message: string): void {
   el.textContent = message;
@@ -189,6 +196,9 @@ function renderScanResults(fields: ScannedField[], mappings: FieldMapping[]): vo
 $('scan-map').addEventListener('click', () => {
   scanStatus.textContent = 'Scanning page...';
   scanResults.replaceChildren();
+  captureSection.hidden = true;
+  captureList.replaceChildren();
+  fillFormBtn.disabled = true;
   void (async () => {
     const scan = await send({ type: 'scan:page' });
     if (!scan.ok) {
@@ -209,7 +219,89 @@ $('scan-map').addEventListener('click', () => {
     const mappings = (map.data as { mappings: FieldMapping[] }).mappings;
     const matched = mappings.filter((mapping) => mapping.vaultKey !== null).length;
     scanStatus.textContent = `Mapped ${matched}/${mappings.length} fields.`;
+    lastFields = fields;
+    lastMappings = mappings;
+    fillFormBtn.disabled = matched === 0;
     renderScanResults(fields, mappings);
+  })();
+});
+
+function renderCaptures(requests: CaptureRequest[]): void {
+  captureList.replaceChildren();
+  if (requests.length === 0) {
+    captureSection.hidden = true;
+    return;
+  }
+  captureSection.hidden = false;
+  for (const req of requests) {
+    const row = document.createElement('div');
+    row.className = 'capture-row';
+
+    const label = document.createElement('label');
+    label.textContent = req.label;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = req.vaultKey;
+
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.textContent = 'Save & fill';
+    save.addEventListener('click', () => {
+      const value = input.value;
+      if (value === '') return;
+      save.disabled = true;
+      void (async () => {
+        const response = await send({
+          type: 'inject:capture',
+          vaultKey: req.vaultKey,
+          value,
+          fieldId: req.fieldId,
+        });
+        if (response.ok) {
+          save.textContent = 'Saved';
+          input.disabled = true;
+          await refreshFields();
+        } else {
+          save.disabled = false;
+          save.textContent = response.error ?? 'Retry';
+        }
+      })();
+    });
+
+    row.append(label, input, save);
+    captureList.append(row);
+  }
+}
+
+fillFormBtn.addEventListener('click', () => {
+  if (lastFields.length === 0) return;
+  fillFormBtn.disabled = true;
+  scanStatus.textContent = 'Filling form...';
+  void (async () => {
+    const response = await send({
+      type: 'inject:fill',
+      fields: lastFields,
+      mappings: lastMappings,
+    });
+    fillFormBtn.disabled = false;
+    if (!response.ok) {
+      scanStatus.textContent = response.error ?? 'Fill failed';
+      return;
+    }
+    const data = response.data as {
+      filled: string[];
+      notFound: string[];
+      captureRequests: CaptureRequest[];
+    };
+    const parts = [`Filled ${data.filled.length} field(s).`];
+    if (data.notFound.length > 0) {
+      parts.push(`${data.notFound.length} no longer on page.`);
+    }
+    if (data.captureRequests.length > 0) {
+      parts.push(`${data.captureRequests.length} need a value.`);
+    }
+    scanStatus.textContent = parts.join(' ');
+    renderCaptures(data.captureRequests);
   })();
 });
 
