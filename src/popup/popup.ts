@@ -1,6 +1,9 @@
 /** Popup UI: create / unlock / lock the vault and manage saved fields. */
 
 import type { VaultRequest, VaultResponse } from '../background/index';
+import type { ScannedField } from '../content/scan';
+import type { FieldMapping } from '../ai/types';
+import type { ProviderId } from '../ai/types';
 
 function send(request: VaultRequest): Promise<VaultResponse> {
   return chrome.runtime.sendMessage(request);
@@ -21,6 +24,10 @@ const viewUnlocked = $('view-unlocked');
 const createError = $('create-error');
 const unlockError = $('unlock-error');
 const fieldList = $('field-list');
+const aiError = $('ai-error');
+const aiKeyState = $('ai-key-state');
+const scanStatus = $('scan-status');
+const scanResults = $('scan-results');
 
 function showError(el: HTMLElement, message: string): void {
   el.textContent = message;
@@ -68,7 +75,7 @@ async function render(): Promise<void> {
     statusEl.textContent = 'No vault on this device yet';
   } else if (unlocked) {
     statusEl.textContent = 'Unlocked';
-    await refreshFields();
+    await Promise.all([refreshFields(), loadAiSettings()]);
   } else {
     statusEl.textContent = 'Vault locked';
   }
@@ -124,6 +131,85 @@ $('lock').addEventListener('click', () => {
   void (async () => {
     await send({ type: 'vault:lock' });
     await render();
+  })();
+});
+
+interface MaskedSettings {
+  provider: ProviderId;
+  model: string;
+  hasKey: boolean;
+}
+
+async function loadAiSettings(): Promise<void> {
+  const response = await send({ type: 'ai:settings:get' });
+  if (!response.ok) return;
+  const settings = response.data as MaskedSettings;
+  $<HTMLSelectElement>('ai-provider').value = settings.provider;
+  $input('ai-model').value = settings.model;
+  $input('ai-key').value = '';
+  $input('ai-key').placeholder = settings.hasKey ? '(key stored, enter to replace)' : 'sk-...';
+  aiKeyState.textContent = settings.hasKey
+    ? 'An API key is stored encrypted in your vault.'
+    : 'No API key stored yet.';
+}
+
+$('form-ai').addEventListener('submit', (event) => {
+  event.preventDefault();
+  hideError(aiError);
+  const provider = $<HTMLSelectElement>('ai-provider').value;
+  const apiKey = $input('ai-key').value;
+  const model = $input('ai-model').value;
+  void (async () => {
+    const response = await send({ type: 'ai:settings:set', provider, apiKey, model });
+    if (!response.ok) {
+      showError(aiError, response.error ?? 'Failed to save AI settings');
+      return;
+    }
+    await loadAiSettings();
+  })();
+});
+
+function renderScanResults(fields: ScannedField[], mappings: FieldMapping[]): void {
+  scanResults.replaceChildren();
+  const byId = new Map(mappings.map((mapping) => [mapping.fieldId, mapping]));
+  for (const field of fields) {
+    const mapping = byId.get(field.id);
+    const li = document.createElement('li');
+    const label = field.label || field.placeholder || field.ariaLabel || '(unlabeled)';
+    if (mapping?.vaultKey) {
+      const state = mapping.hasValue ? 'ready' : 'no value yet';
+      li.textContent = `${label} -> ${mapping.vaultKey} (${state})`;
+    } else {
+      li.textContent = `${label} -> no match`;
+    }
+    scanResults.append(li);
+  }
+}
+
+$('scan-map').addEventListener('click', () => {
+  scanStatus.textContent = 'Scanning page...';
+  scanResults.replaceChildren();
+  void (async () => {
+    const scan = await send({ type: 'scan:page' });
+    if (!scan.ok) {
+      scanStatus.textContent = scan.error ?? 'Scan failed';
+      return;
+    }
+    const fields = (scan.data as { fields: ScannedField[] }).fields;
+    if (fields.length === 0) {
+      scanStatus.textContent = 'No form fields found on this page.';
+      return;
+    }
+    scanStatus.textContent = `Found ${fields.length} fields. Mapping with AI...`;
+    const map = await send({ type: 'ai:map', fields });
+    if (!map.ok) {
+      scanStatus.textContent = map.error ?? 'Mapping failed';
+      return;
+    }
+    const mappings = (map.data as { mappings: FieldMapping[] }).mappings;
+    const matched = mappings.filter((mapping) => mapping.vaultKey !== null).length;
+    scanStatus.textContent = `Mapped ${matched}/${mappings.length} fields.`;
+    renderScanResults(fields, mappings);
   })();
 });
 

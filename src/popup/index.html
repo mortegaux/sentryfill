@@ -46,6 +46,36 @@
 
       <section id="view-unlocked" hidden>
         <h2>Vault unlocked</h2>
+
+        <h3>AI settings</h3>
+        <form id="form-ai">
+          <label>
+            Provider
+            <select id="ai-provider">
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="google">Google</option>
+            </select>
+          </label>
+          <label>
+            API key
+            <input type="password" id="ai-key" autocomplete="off" placeholder="sk-..." />
+          </label>
+          <p id="ai-key-state" class="hint"></p>
+          <label>
+            Model
+            <input type="text" id="ai-model" placeholder="defaults per provider" />
+          </label>
+          <p id="ai-error" class="error" hidden></p>
+          <button type="submit">Save AI settings</button>
+        </form>
+
+        <h3>Page scan</h3>
+        <button id="scan-map" type="button">Scan &amp; map current page</button>
+        <p id="scan-status" class="hint"></p>
+        <ul id="scan-results"></ul>
+
+        <h3>Saved fields</h3>
         <form id="form-field">
           <label>
             Field key

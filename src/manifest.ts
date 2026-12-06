@@ -5,7 +5,7 @@ export default {
   version: '0.1.0',
   description:
     'AI-powered medical form auto-fill using a local zero-knowledge encrypted vault.',
-  permissions: ['storage'],
+  permissions: ['storage', 'scripting'],
   action: {
     default_popup: 'src/popup/index.html',
     default_title: 'SentryFill',

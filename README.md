@@ -19,8 +19,10 @@ encrypted, zero-knowledge vault.
 
 ## Current state
 
-Phase 1 (extension scaffold + local encrypted storage) is implemented:
+Phase 1 (extension scaffold + local encrypted storage) and Phase 2 (DOM
+extraction + AI semantic mapping) are implemented:
 
+**Phase 1**
 - `src/vault/crypto.ts` - PBKDF2 key derivation + AES-256-GCM encrypt/decrypt,
   passphrase verifier, tamper detection.
 - `src/vault/storage.ts` - `chrome.storage.local` and IndexedDB adapters
@@ -30,12 +32,24 @@ Phase 1 (extension scaffold + local encrypted storage) is implemented:
 - `src/background/index.ts` - MV3 service worker owning the in-memory vault.
 - `src/popup/` - create / unlock / lock UI and field management.
 
+**Phase 2**
+- `src/content/scan.ts` - self-contained page scanner (label / placeholder /
+  aria-label extraction, values never read), injected via
+  `chrome.scripting.executeScript` (activeTab-style, no permanent host
+  permissions).
+- `src/ai/` - semantic mapping: prompt builder (labels only), OpenAI /
+  Anthropic / Google adapters, strict response validation (unknown fieldIds
+  dropped, malformed vault keys nulled).
+- User-supplied API keys are stored encrypted inside the vault
+  (`settings.ai`), never in plaintext storage.
+- Popup: AI settings form + "Scan & map current page" flow.
+
 ## Development
 
 ```sh
 npm install
 npm run typecheck   # strict tsc, no emit
-npm test            # vitest (crypto + vault, 29 tests)
+npm test            # vitest (crypto, vault, scanner, mapping, settings)
 npm run build       # typecheck + vite/CRXJS production build -> dist/
 ```
 
@@ -50,6 +64,6 @@ Load `dist/` via chrome://extensions (Load unpacked) to test the extension.
 ## Roadmap
 
 - **Phase 1** ✅ Extension scaffold + local encrypted storage
-- **Phase 2** DOM extraction logic + AI semantic mapping
+- **Phase 2** ✅ DOM extraction logic + AI semantic mapping (user-supplied API keys)
 - **Phase 3** Field injection and "missing field" capture loop
 - **Phase 4** Hardening, auditing, and management UI
